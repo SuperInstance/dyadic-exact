@@ -1,0 +1,26 @@
+[package]
+name = "dyadic-exact"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.74"
+license = "MIT OR Apache-2.0"
+description = "Zero-dependency exact dyadic-rational arithmetic (integer fixed-point over powers of two) for bit-exact recomputation of low-precision neural-net math: FP16/BF16/FP8-E4M3/E5M2/NVFP4-E2M1/E2M3/E3M2 conversions, exact dots and NVFP4 GEMM recompute with sha256 digests, correctly-rounded downcasts. The crate form of the fleet's cross-device exactness witness."
+repository = "https://github.com/SuperInstance/dyadic-exact"
+documentation = "https://docs.rs/dyadic-exact"
+readme = "README.md"
+keywords = ["fp4", "nvfp4", "exact-arithmetic", "floating-point", "verification"]
+categories = ["mathematics", "science", "no-std", "development-tools::profiling"]
+
+[features]
+default = ["std"]
+# std adds the dyadic-exact/v1 JSON reports, file-driven recompute, and the CLI.
+# Off => pure #![no_std] core (verified on thumbv7em-none-eabihf).
+std = []
+
+[[bin]]
+name = "dyadic-exact"
+path = "src/main.rs"
+required-features = ["std"]
+
+[profile.release]
+opt-level = 2
