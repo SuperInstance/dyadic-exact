@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1 — 2027-01-01
+
+Prose hygiene patch. No code change. Present-tense unpublished claims
+are corrected to publication truth: `dyadic-exact` 0.2.0 is live on crates.io.
+Historical build-session measurements and dated HTTP 404 records stay.
+`src/` and `tests/` are unchanged.
+
 ## 0.2.0
 
 Additive OCP MX v1.1 coverage and an unconditional KAT fixture. The
@@ -22,7 +29,7 @@ published NVFP4 f16-out path, exhaustive suites, and goldens stay.
 - MSRV 1.74.
 - MXINT8 decode stays out of this pass.
 
-This lane does not publish 0.2.0.
+This lane does not publish 0.2.0. 0.2.0 was subsequently published on crates.io.
 
 ## 0.1.0 — 2026-12-30
 

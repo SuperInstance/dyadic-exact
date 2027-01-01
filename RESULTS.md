@@ -1,8 +1,8 @@
 # RESULTS — dyadic-exact 0.2.0 candidate
 
 Measured 2027-01-01 on this host. This lane does not publish.
-crates.io `dyadic-exact` 0.2.0 returned 404. Published max remains 0.1.0,
-checksum `463a1fd36e99370a016b9d5feebddd6621cdd903992d62f2c1d807d6999014cc`.
+crates.io `dyadic-exact` 0.2.0 returned 404 at that fetch. Published max remained 0.1.0,
+checksum `463a1fd36e99370a016b9d5feebddd6621cdd903992d62f2c1d807d6999014cc`. 0.2.0 was subsequently published on crates.io (max 0.2.0 at this prose correction).
 
 Pre-registration sha256
 `a61252982fe314d4192bd845642c5881fb0173cbdf4f8315d28653cb6410e0fe`.
@@ -123,7 +123,7 @@ checksum `cf7088850c79cad2e428d5470ccf2d92a3b5d5b374206e050f6a3053cb10f07a`:
   absent on this host, and `kat_real` skipped.
 - `to_e4m3` implements SAT overflow. `to_e5m2` implements overflow to
   Inf. The other conversion mode named by the spec is not a second API.
-- This lane does not publish 0.2.0.
+- This lane does not publish 0.2.0. 0.2.0 was subsequently published on crates.io.
 
 ## Readiness
 
