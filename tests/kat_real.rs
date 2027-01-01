@@ -34,7 +34,11 @@ fn dory2_nvfp4_gemm_recompute_digest() {
     };
     let meta = String::from_utf8(read("meta.txt")).unwrap();
     let mp: Vec<&str> = meta.split_whitespace().collect();
-    let (m, n, k): (usize, usize, usize) = (mp[0].parse().unwrap(), mp[1].parse().unwrap(), mp[2].parse().unwrap());
+    let (m, n, k): (usize, usize, usize) = (
+        mp[0].parse().unwrap(),
+        mp[1].parse().unwrap(),
+        mp[2].parse().unwrap(),
+    );
     assert_eq!((m, n, k), (8, 512, 3072));
     let alpha_bits = u32::from_str_radix(mp[4].trim_start_matches("0x"), 16).unwrap();
     assert_eq!(alpha_bits, 0x38d86186);
@@ -47,12 +51,16 @@ fn dory2_nvfp4_gemm_recompute_digest() {
     // size contract incl. the documented B_scale.f32 4080-byte tail bug
     let asb = read("A_scale.f32");
     let bsb = read("B_scale.f32");
-    let (a_bytes, a_tail) = Nvfp4Gemm::scales_from_le_bytes("A_scale.f32", &asb, m * k / 16).unwrap();
-    let (b_bytes, b_tail) = Nvfp4Gemm::scales_from_le_bytes("B_scale.f32", &bsb, n * k / 16).unwrap();
+    let (a_bytes, a_tail) =
+        Nvfp4Gemm::scales_from_le_bytes("A_scale.f32", &asb, m * k / 16).unwrap();
+    let (b_bytes, b_tail) =
+        Nvfp4Gemm::scales_from_le_bytes("B_scale.f32", &bsb, n * k / 16).unwrap();
     assert_eq!(a_tail, 0);
     assert_eq!(b_tail, 4080, "B_scale tail changed — re-audit the dump");
     let le = |buf: &[u8]| -> Vec<u32> {
-        buf.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect()
+        buf.chunks_exact(4)
+            .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
+            .collect()
     };
     let a_scale = le(a_bytes);
     let b_scale = le(b_bytes);
@@ -82,13 +90,19 @@ fn dory2_nvfp4_gemm_recompute_digest() {
     sha256::to_hex(&d, &mut hex);
     let got = std::str::from_utf8(&hex).unwrap().to_string();
     // cross-device certified value: Thor CPU == UNO Q, result_thor_cpu.json
-    assert_eq!(got, "296de0d00a2a55dc05d673c07d312da007ce1756a2b716ff556dfd35dff222a7");
+    assert_eq!(
+        got,
+        "296de0d00a2a55dc05d673c07d312da007ce1756a2b716ff556dfd35dff222a7"
+    );
 
     // the GPU is within 1 FP16 ULP on every one of the 4096 outputs, with
     // exactly one bit-mismatch — the fleet's headline witness result
     let db = read("D_gpu.f16");
     assert_eq!(db.len(), m * n * 2);
-    let gpu: Vec<u16> = db.chunks_exact(2).map(|c| u16::from_le_bytes(c.try_into().unwrap())).collect();
+    let gpu: Vec<u16> = db
+        .chunks_exact(2)
+        .map(|c| u16::from_le_bytes(c.try_into().unwrap()))
+        .collect();
     let mut mism = Vec::new();
     let mut maxu = 0u32;
     for (i, (x, y)) in out.iter().zip(&gpu).enumerate() {

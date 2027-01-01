@@ -72,6 +72,24 @@ into* a format; this crate's job is certifying what a device produced. Ties
 are exact integer half-remainders, verified against the Python `rher` on all
 4096 real GEMM outputs and 3036 offline `struct.pack('<e', ...)` vectors.
 
+## Redistributable KAT fixture (0.2.0)
+
+The fleet dump is not redistributed. `examples/gen_kat.rs` builds a small
+NVFP4 GEMM (M=2, N=2, K=16) and a small MXFP4 GEMM (M=2, N=2, K=32) and
+recomputes both with this crate's exact core. The generator printed:
+
+- NVFP4 fixture digest `644f65fe178aed6c6f18dfb80cba0f19d149a3ead292443cf20412114d71f37c`
+- MXFP4 fixture digest `5b1f9786216a63fb4939418b5e884c6a631dc9dbba113f26deaea9ffb662d8da`
+
+`tests/kat_fixture.rs` pins those digests and always runs. The historical
+fleet digest `296de0d0...` remains in `tests/kat_real.rs` and still skips
+when the dump is absent.
+
+OCP MX decode follows the Microscaling Specification Version 1.1,
+document date 10/9/2026, fetched 2027-01-01. The independent oracle in
+`tests/mx_oracle.rs` is built from §5.3 and §5.4.1 of that extract and
+does not call this crate's decoder.
+
 ## Verification performed (2026-12-30, Jetson AGX Thor, rustc 1.100.1)
 
 - `cargo test --release`: 24 unit + 7 exhaustive + 3 oracle + 1 real-data KAT

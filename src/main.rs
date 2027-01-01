@@ -8,7 +8,7 @@ use std::io::Read;
 use std::process::ExitCode;
 
 const USAGE: &str = "\
-dyadic-exact 0.1.0 — exact dyadic-rational arithmetic (zero float rounding)
+dyadic-exact 0.2.0 — exact dyadic-rational arithmetic (zero float rounding)
 
 USAGE:
   dyadic-exact convert  --from FMT --hex BITS [--json]
@@ -144,15 +144,47 @@ fn cmd_convert(args: &[String]) -> u8 {
         );
     } else {
         println!("input        {} = {}", hexs, d);
-        println!("canonical    mant={} exp={} (value = mant*2^exp)", d.mantissa(), d.exponent());
+        println!(
+            "canonical    mant={} exp={} (value = mant*2^exp)",
+            d.mantissa(),
+            d.exponent()
+        );
         println!("exact decimal {}", dec.unwrap_or_else(|| format!(
             "needs >128-bit expansion; exact length would be {} fractional digits (identity-death, report §6)",
             (-d.exponent()).max(0)
         )));
-        println!("f64          {:016x}{}", f64r.value, if f64r.inexact { "  [INEXACT RNE]" } else { "  [exact]" });
-        println!("f32          {:08x}{}", f32r.value, if f32r.inexact { "  [INEXACT RNE]" } else { "  [exact]" });
-        println!("f16          {:04x}{}", f16r.value, if f16r.inexact { "  [INEXACT RNE]" } else { "  [exact]" });
-        println!("e4m3 exact   {}", e4.map(|c| format!("{:02x}", c)).unwrap_or_else(|| "not representable (refused)".into()));
+        println!(
+            "f64          {:016x}{}",
+            f64r.value,
+            if f64r.inexact {
+                "  [INEXACT RNE]"
+            } else {
+                "  [exact]"
+            }
+        );
+        println!(
+            "f32          {:08x}{}",
+            f32r.value,
+            if f32r.inexact {
+                "  [INEXACT RNE]"
+            } else {
+                "  [exact]"
+            }
+        );
+        println!(
+            "f16          {:04x}{}",
+            f16r.value,
+            if f16r.inexact {
+                "  [INEXACT RNE]"
+            } else {
+                "  [exact]"
+            }
+        );
+        println!(
+            "e4m3 exact   {}",
+            e4.map(|c| format!("{:02x}", c))
+                .unwrap_or_else(|| "not representable (refused)".into())
+        );
     }
     0
 }
@@ -211,12 +243,29 @@ fn cmd_dot(args: &[String]) -> u8 {
         let bbits: Vec<u64> = b.iter().map(|d| d.mantissa() as u64).collect();
         println!(
             "{}",
-            json::dot_report(f, &abits, &bbits, &r, f64r.value, f64r.inexact, f16r.value, f16r.inexact)
+            json::dot_report(
+                f,
+                &abits,
+                &bbits,
+                &r,
+                f64r.value,
+                f64r.inexact,
+                f16r.value,
+                f16r.inexact
+            )
         );
     } else {
         println!("dot({} x {}) = {}", a.len(), b.len(), r);
-        println!("  f64 {:016x}{}", f64r.value, if f64r.inexact { "  [INEXACT]" } else { "" });
-        println!("  f16 {:04x}{}", f16r.value, if f16r.inexact { " [INEXACT]" } else { "" });
+        println!(
+            "  f64 {:016x}{}",
+            f64r.value,
+            if f64r.inexact { "  [INEXACT]" } else { "" }
+        );
+        println!(
+            "  f16 {:04x}{}",
+            f16r.value,
+            if f16r.inexact { " [INEXACT]" } else { "" }
+        );
     }
     0
 }
@@ -247,7 +296,10 @@ fn cmd_recompute(args: &[String]) -> u8 {
             return 1;
         }
     };
-    let mp: Vec<String> = String::from_utf8_lossy(&meta).split_whitespace().map(|s| s.to_string()).collect();
+    let mp: Vec<String> = String::from_utf8_lossy(&meta)
+        .split_whitespace()
+        .map(|s| s.to_string())
+        .collect();
     if mp.len() < 5 {
         eprintln!("recompute: meta.txt must be 'M N K gscale gscale_bits'");
         return 1;
@@ -266,14 +318,20 @@ fn cmd_recompute(args: &[String]) -> u8 {
             return 1;
         }
     };
-    let (ap, bp) = match (read_file(&dir.join("A_packed.bin")), read_file(&dir.join("B_packed.bin"))) {
+    let (ap, bp) = match (
+        read_file(&dir.join("A_packed.bin")),
+        read_file(&dir.join("B_packed.bin")),
+    ) {
         (Ok(a), Ok(b)) => (a, b),
         (Err(e), _) | (_, Err(e)) => {
             eprintln!("recompute: {}", e);
             return 1;
         }
     };
-    let (asb, bsb) = match (read_file(&dir.join("A_scale.f32")), read_file(&dir.join("B_scale.f32"))) {
+    let (asb, bsb) = match (
+        read_file(&dir.join("A_scale.f32")),
+        read_file(&dir.join("B_scale.f32")),
+    ) {
         (Ok(a), Ok(b)) => (a, b),
         (Err(e), _) | (_, Err(e)) => {
             eprintln!("recompute: {}", e);
@@ -287,18 +345,24 @@ fn cmd_recompute(args: &[String]) -> u8 {
             return 1;
         }
     };
-    let (b_bytes, tail) = match gemm::Nvfp4Gemm::scales_from_le_bytes("B_scale.f32", &bsb, n * k / 16) {
-        Ok((b, t)) => (b, t),
-        Err(e) => {
-            eprintln!("recompute: {}", e);
-            return 1;
-        }
-    };
+    let (b_bytes, tail) =
+        match gemm::Nvfp4Gemm::scales_from_le_bytes("B_scale.f32", &bsb, n * k / 16) {
+            Ok((b, t)) => (b, t),
+            Err(e) => {
+                eprintln!("recompute: {}", e);
+                return 1;
+            }
+        };
     if tail > 0 {
-        eprintln!("recompute: B_scale.f32 has {} trailing bytes (known dump bug) — skipped", tail);
+        eprintln!(
+            "recompute: B_scale.f32 has {} trailing bytes (known dump bug) — skipped",
+            tail
+        );
     }
     let le_to_u32 = |buf: &[u8]| -> Vec<u32> {
-        buf.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect()
+        buf.chunks_exact(4)
+            .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
+            .collect()
     };
     let a_scale = le_to_u32(a_bytes);
     let b_scale = le_to_u32(b_bytes);
@@ -330,7 +394,10 @@ fn cmd_recompute(args: &[String]) -> u8 {
     let exact_hex = String::from_utf8(hex.to_vec()).unwrap();
     let (gpu_hex, mism, maxu) = match read_file(&dir.join("D_gpu.f16")) {
         Ok(db) if db.len() == m * n * 2 => {
-            let gpu: Vec<u16> = db.chunks_exact(2).map(|c| u16::from_le_bytes(c.try_into().unwrap())).collect();
+            let gpu: Vec<u16> = db
+                .chunks_exact(2)
+                .map(|c| u16::from_le_bytes(c.try_into().unwrap()))
+                .collect();
             let mut mm = 0usize;
             let mut mu = 0u32;
             for (x, y) in out.iter().zip(&gpu) {
@@ -342,7 +409,11 @@ fn cmd_recompute(args: &[String]) -> u8 {
             let gh = dyadic_exact::sha256::sha256(&db);
             let mut ghex = [0u8; 64];
             hex32(&gh, &mut ghex);
-            (Some(String::from_utf8(ghex.to_vec()).unwrap()), Some(mm), Some(mu))
+            (
+                Some(String::from_utf8(ghex.to_vec()).unwrap()),
+                Some(mm),
+                Some(mu),
+            )
         }
         _ => (None, None, None),
     };

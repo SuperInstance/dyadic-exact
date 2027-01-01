@@ -82,7 +82,11 @@ pub fn from_f32_bits(bits: u32) -> Result<Dyadic, Error> {
     } else {
         Dyadic::new((0x80_0000 | m) as i128, e as i32 - 150)?
     };
-    Ok(if bits & 0x8000_0000 != 0 { mag.neg() } else { mag })
+    Ok(if bits & 0x8000_0000 != 0 {
+        mag.neg()
+    } else {
+        mag
+    })
 }
 
 /// Convenience: same as [`from_f32_bits`] but spelled with an f32.
@@ -102,7 +106,11 @@ pub fn from_f64_bits(bits: u64) -> Result<Dyadic, Error> {
     } else {
         Dyadic::new((0x10_0000_0000_0000 | m) as i128, e as i32 - 1075)?
     };
-    Ok(if bits & (1 << 63) != 0 { mag.neg() } else { mag })
+    Ok(if bits & (1 << 63) != 0 {
+        mag.neg()
+    } else {
+        mag
+    })
 }
 
 /// Convenience: same as [`from_f64_bits`] but spelled with an f64.
@@ -254,7 +262,7 @@ mod tests {
         assert_eq!(from_e2m3(0x01), Dyadic::new(1, -3).unwrap()); // min denorm 2^-3
         assert_eq!(from_e2m3(0x08), Dyadic::ONE); // min normal 1.0
         assert_eq!(from_e2m3(0x1F), Dyadic::new(15, -1).unwrap()); // 7.5
-        // E3M2: min denorm 2^-4, min normal 0.25, max 28
+                                                                   // E3M2: min denorm 2^-4, min normal 0.25, max 28
         assert_eq!(from_e3m2(0x01), Dyadic::new(1, -4).unwrap());
         assert_eq!(from_e3m2(0x04), Dyadic::new(1, -2).unwrap());
         assert_eq!(from_e3m2(0x1F), Dyadic::new(7, 2).unwrap()); // 28

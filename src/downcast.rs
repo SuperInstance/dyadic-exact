@@ -43,7 +43,7 @@ fn downcast_pattern(m: u128, exp: i32, mant_bits: u32, bias: i32) -> (u64, bool,
     let emin = 1 - bias as i64; // min normal exponent
     let emax = bias as i64; // finite values have e <= emax
     let hidden = 1u128 << mant_bits;
-    let inf_pat = (((1u64 << ebits) - 1) << mant_bits) as u64;
+    let inf_pat = ((1u64 << ebits) - 1) << mant_bits;
     if e >= emin {
         let s = bl as i32 - (mant_bits as i32 + 1);
         let (q, inexact) = rne_shift(m, s);
@@ -95,7 +95,13 @@ fn split(d: &Dyadic) -> Option<(bool, u128, i32)> {
 pub fn to_f16(d: &Dyadic) -> Rounded<u16> {
     let (neg, m, e) = match split(d) {
         Some(x) => x,
-        None => return Rounded { value: 0, inexact: false, overflow: false },
+        None => {
+            return Rounded {
+                value: 0,
+                inexact: false,
+                overflow: false,
+            }
+        }
     };
     let (pat, inexact, overflow) = downcast_pattern(m, e, 10, 15);
     Rounded {
@@ -109,7 +115,13 @@ pub fn to_f16(d: &Dyadic) -> Rounded<u16> {
 pub fn to_bf16(d: &Dyadic) -> Rounded<u16> {
     let (neg, m, e) = match split(d) {
         Some(x) => x,
-        None => return Rounded { value: 0, inexact: false, overflow: false },
+        None => {
+            return Rounded {
+                value: 0,
+                inexact: false,
+                overflow: false,
+            }
+        }
     };
     let (pat, inexact, overflow) = downcast_pattern(m, e, 7, 127);
     Rounded {
@@ -123,11 +135,21 @@ pub fn to_bf16(d: &Dyadic) -> Rounded<u16> {
 pub fn to_f32_bits(d: &Dyadic) -> Rounded<u32> {
     let (neg, m, e) = match split(d) {
         Some(x) => x,
-        None => return Rounded { value: 0, inexact: false, overflow: false },
+        None => {
+            return Rounded {
+                value: 0,
+                inexact: false,
+                overflow: false,
+            }
+        }
     };
     let (pat, inexact, overflow) = downcast_pattern(m, e, 23, 127);
     Rounded {
-        value: if neg { pat as u32 | 0x8000_0000 } else { pat as u32 },
+        value: if neg {
+            pat as u32 | 0x8000_0000
+        } else {
+            pat as u32
+        },
         inexact,
         overflow,
     }
@@ -136,14 +158,24 @@ pub fn to_f32_bits(d: &Dyadic) -> Rounded<u32> {
 /// To f32 value (float appears only at this typed output boundary).
 pub fn to_f32(d: &Dyadic) -> Rounded<f32> {
     let r = to_f32_bits(d);
-    Rounded { value: f32::from_bits(r.value), inexact: r.inexact, overflow: r.overflow }
+    Rounded {
+        value: f32::from_bits(r.value),
+        inexact: r.inexact,
+        overflow: r.overflow,
+    }
 }
 
 /// To IEEE binary64 raw bits, RNE.
 pub fn to_f64_bits(d: &Dyadic) -> Rounded<u64> {
     let (neg, m, e) = match split(d) {
         Some(x) => x,
-        None => return Rounded { value: 0, inexact: false, overflow: false },
+        None => {
+            return Rounded {
+                value: 0,
+                inexact: false,
+                overflow: false,
+            }
+        }
     };
     let (pat, inexact, overflow) = downcast_pattern(m, e, 52, 1023);
     Rounded {
@@ -156,7 +188,11 @@ pub fn to_f64_bits(d: &Dyadic) -> Rounded<u64> {
 /// To f64 value (typed output boundary only).
 pub fn to_f64(d: &Dyadic) -> Rounded<f64> {
     let r = to_f64_bits(d);
-    Rounded { value: f64::from_bits(r.value), inexact: r.inexact, overflow: r.overflow }
+    Rounded {
+        value: f64::from_bits(r.value),
+        inexact: r.inexact,
+        overflow: r.overflow,
+    }
 }
 
 /// Exact-only FP8 E4M3 encoder: `Some(byte)` iff the value sits *on* the e4m3
@@ -170,13 +206,17 @@ pub fn exact_e4m3(d: &Dyadic) -> Option<u8> {
     };
     let bl = 128 - m.leading_zeros();
     let ev = bl as i64 - 1 + e as i64;
-    let code: u8 = if bl <= 4 && ev >= -6 && ev <= 8 {
+    let code: u8 = if bl <= 4 && (-6i64..=8).contains(&ev) {
         let t = (m << (4 - bl)) as u8; // significand 8+M in [8, 15]
         (((ev as i32 + 7) as u8) << 3) | (t - 8)
-    } else if ev >= -9 && ev <= -7 {
+    } else if (-9i64..=-7).contains(&ev) {
         let s = (e + 9) as u32; // ev >= -9 forces e >= -9 (bl >= 1)
         let mshift = m << s; // denorm M * 2^-9, M in 1..=7
-        if mshift < 8 { mshift as u8 } else { return None }
+        if mshift < 8 {
+            mshift as u8
+        } else {
+            return None;
+        }
     } else {
         return None;
     };
@@ -192,17 +232,146 @@ pub fn exact_e5m2(d: &Dyadic) -> Option<u8> {
     };
     let bl = 128 - m.leading_zeros();
     let ev = bl as i64 - 1 + e as i64;
-    let code: u8 = if bl <= 3 && ev >= -14 && ev <= 15 {
+    let code: u8 = if bl <= 3 && (-14i64..=15).contains(&ev) {
         let t = (m << (3 - bl)) as u8; // 4..7
         (((ev as i32 + 15) as u8) << 2) | (t - 4)
-    } else if ev >= -16 && ev <= -15 {
+    } else if (-16i64..=-15).contains(&ev) {
         let s = (e + 16) as u32; // ev >= -16 forces e >= -16 (bl >= 1)
         let mshift = m << s; // denorm M * 2^-16, M in 1..=3
-        if mshift < 4 { mshift as u8 } else { return None }
+        if mshift < 4 {
+            mshift as u8
+        } else {
+            return None;
+        }
     } else {
         return None;
     };
     Some(if neg { code | 0x80 } else { code })
+}
+
+/// RNE encode to OCP FP8 E4M3. Complements [`exact_e4m3`], which refuses
+/// to round. Overflow uses the SAT rule from OCP MX v1.1 Table 3: the
+/// result clamps to ±448 (`0x7E` / `0xFE`) and `overflow` is set. Finite
+/// inputs never produce the NaN slots `0x7F` / `0xFF`.
+pub fn to_e4m3(d: &Dyadic) -> Rounded<u8> {
+    rne_fp8(
+        d,
+        Fp8Enc {
+            mant_bits: 3,
+            bias: 7,
+            emin: -6,
+            emax: 8,
+            max_mant_at_emax: 6,
+            sat_code: 0x7e,
+            inf_code: None,
+        },
+    )
+}
+
+/// RNE encode to OCP FP8 E5M2. Complements [`exact_e5m2`]. Overflow uses
+/// the NONSAT rule from OCP MX v1.1 Table 3: the result is ±Inf
+/// (`0x7C` / `0xFC`) and `overflow` is set.
+pub fn to_e5m2(d: &Dyadic) -> Rounded<u8> {
+    rne_fp8(
+        d,
+        Fp8Enc {
+            mant_bits: 2,
+            bias: 15,
+            emin: -14,
+            emax: 15,
+            max_mant_at_emax: 3,
+            sat_code: 0x7b,
+            inf_code: Some(0x7c),
+        },
+    )
+}
+
+/// Encoding parameters for one FP8 format.
+struct Fp8Enc {
+    mant_bits: u32,
+    bias: i32,
+    emin: i64,
+    emax: i64,
+    max_mant_at_emax: u64,
+    sat_code: u8,
+    inf_code: Option<u8>,
+}
+
+/// Round `d` to a minifloat. `emax` is the largest finite unbiased exponent.
+/// `max_mant_at_emax` is the largest finite mantissa field at that exponent.
+/// `sat_code` is the positive SAT overflow code. `inf_code`, when present, is
+/// the positive Inf code used instead of SAT.
+fn rne_fp8(d: &Dyadic, spec: Fp8Enc) -> Rounded<u8> {
+    let mant_bits = spec.mant_bits;
+    let bias = spec.bias;
+    let emin = spec.emin;
+    let emax = spec.emax;
+    let max_mant_at_emax = spec.max_mant_at_emax;
+    let sat_code = spec.sat_code;
+    let inf_code = spec.inf_code;
+    let (neg, m, exp) = match split(d) {
+        Some(x) => x,
+        None => {
+            return Rounded {
+                value: 0,
+                inexact: false,
+                overflow: false,
+            }
+        }
+    };
+    let sign = if neg { 0x80 } else { 0 };
+    let overflow_code = inf_code.unwrap_or(sat_code);
+    let bl = 128 - m.leading_zeros();
+    let e = bl as i64 - 1 + exp as i64;
+    let hidden = 1u128 << mant_bits;
+    if e >= emin {
+        let s = bl as i32 - (mant_bits as i32 + 1);
+        let (mut q, inexact) = rne_shift(m, s);
+        let mut ee = e;
+        if q == hidden << 1 {
+            ee += 1;
+            q = hidden;
+        }
+        let mant_field = (q - hidden) as u64;
+        if ee > emax || (ee == emax && mant_field > max_mant_at_emax) {
+            return Rounded {
+                value: overflow_code | sign,
+                inexact: true,
+                overflow: true,
+            };
+        }
+        let code = (((ee as i32 + bias) as u8) << mant_bits) | (mant_field as u8);
+        Rounded {
+            value: code | sign,
+            inexact,
+            overflow: false,
+        }
+    } else {
+        // subnormal quantum is 2^(emin - mant_bits)
+        let quantum_exp = emin - mant_bits as i64;
+        let s = quantum_exp - exp as i64;
+        let (q, inexact) = rne_shift(m, s as i32);
+        if q == 0 {
+            Rounded {
+                value: sign,
+                inexact: true,
+                overflow: false,
+            }
+        } else if q >= hidden {
+            // rounded up into the min-normal binade
+            Rounded {
+                value: (1u8 << mant_bits) | sign,
+                inexact,
+                overflow: false,
+            }
+        } else {
+            Rounded {
+                value: (q as u8) | sign,
+                inexact,
+                overflow: false,
+            }
+        }
+    }
 }
 
 /// True iff `d` is exactly representable as a finite FP16 value.
@@ -213,7 +382,8 @@ pub fn is_exact_f16(d: &Dyadic) -> bool {
     let (_, m, e) = split(d).unwrap();
     let bl = 128 - m.leading_zeros();
     let ev = bl as i64 - 1 + e as i64;
-    (bl <= 11 && ev <= 15 && ev >= -14) || (ev < -14 && e >= -24 && bl + (e + 24) as u32 <= 11)
+    (bl <= 11 && (-14i64..=15).contains(&ev))
+        || (ev < -14 && e >= -24 && bl + (e + 24) as u32 <= 11)
 }
 
 #[cfg(test)]

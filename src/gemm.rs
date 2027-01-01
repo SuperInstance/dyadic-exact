@@ -11,6 +11,7 @@
 use crate::downcast;
 use crate::dyadic::{Dyadic, Error};
 use crate::format;
+use crate::mx::{self, MxFormat};
 use crate::sha256;
 
 /// Everything that can go wrong on the batch path. Loud, never silent.
@@ -27,6 +28,8 @@ pub enum GemmError {
     },
     /// K must be a multiple of 16 (NVFP4 block-scale granularity).
     BadK,
+    /// K must be a positive multiple of 32 (OCP MX block size).
+    BadMxK,
     /// Propagated exactness/finite error from [`crate::dyadic`].
     Exact(Error),
 }
@@ -38,6 +41,7 @@ impl core::fmt::Display for GemmError {
                 write!(f, "{}: need {} elements, got {}", what, need, got)
             }
             GemmError::BadK => f.write_str("K must be a positive multiple of 16"),
+            GemmError::BadMxK => f.write_str("K must be a positive multiple of 32"),
             GemmError::Exact(e) => write!(f, "exact arithmetic: {}", e),
         }
     }
@@ -57,7 +61,11 @@ impl From<Error> for GemmError {
 /// the result is order-independent because every partial value is exact).
 pub fn exact_dot(a: &[Dyadic], b: &[Dyadic]) -> Result<Dyadic, GemmError> {
     if a.len() != b.len() {
-        return Err(GemmError::BadSize { what: "dot operands", need: a.len(), got: b.len() });
+        return Err(GemmError::BadSize {
+            what: "dot operands",
+            need: a.len(),
+            got: b.len(),
+        });
     }
     let mut acc = Dyadic::ZERO;
     let mut i = 0;
@@ -120,7 +128,11 @@ impl<'a> Nvfp4Gemm<'a> {
             // documented B_scale.f32 tail bug: skip, never interpret
             Ok((&bytes[..exact], 4080))
         } else {
-            Err(GemmError::BadSize { what, need: exact, got: bytes.len() })
+            Err(GemmError::BadSize {
+                what,
+                need: exact,
+                got: bytes.len(),
+            })
         }
     }
 
@@ -152,7 +164,11 @@ impl<'a> Nvfp4Gemm<'a> {
         out: &mut [Dyadic],
     ) -> Result<(), GemmError> {
         if out.len() < k {
-            return Err(GemmError::BadSize { what: "decode scratch", need: k, got: out.len() });
+            return Err(GemmError::BadSize {
+                what: "decode scratch",
+                need: k,
+                got: out.len(),
+            });
         }
         let base = row * (k / 2);
         let sbase = row * (k / 16);
@@ -183,14 +199,28 @@ impl<'a> Nvfp4Gemm<'a> {
         self.check_sizes()?;
         let need_out = self.m * self.n;
         if out.len() < need_out {
-            return Err(GemmError::BadSize { what: "out", need: need_out, got: out.len() });
+            return Err(GemmError::BadSize {
+                what: "out",
+                need: need_out,
+                got: out.len(),
+            });
         }
         if a_dec.len() < self.m * self.k {
-            return Err(GemmError::BadSize { what: "a_dec", need: self.m * self.k, got: a_dec.len() });
+            return Err(GemmError::BadSize {
+                what: "a_dec",
+                need: self.m * self.k,
+                got: a_dec.len(),
+            });
         }
         let alpha = format::from_f32_bits(self.alpha_bits)?;
         for r in 0..self.m {
-            Self::decode_row(self.a_packed, self.a_scale, r, self.k, &mut a_dec[r * self.k..])?;
+            Self::decode_row(
+                self.a_packed,
+                self.a_scale,
+                r,
+                self.k,
+                &mut a_dec[r * self.k..],
+            )?;
         }
         let mut inexact = 0usize;
         for col in 0..self.n {
@@ -205,14 +235,19 @@ impl<'a> Nvfp4Gemm<'a> {
                 out[row + col * self.m] = r16.value;
             }
         }
-        Ok(GemmSummary { outputs: need_out, inexact })
+        Ok(GemmSummary {
+            outputs: need_out,
+            inexact,
+        })
     }
 
     /// True iff every scale bit pattern sits exactly on the FP8-E4M3 grid
     /// (the contract the dory2 dump obeys; asserted in `tests/kat_real.rs`).
     pub fn scales_on_e4m3_grid(scales: &[u32]) -> bool {
         scales.iter().all(|&b| {
-            format::from_f32_bits(b).map(|d| downcast::exact_e4m3(&d).is_some()).unwrap_or(false)
+            format::from_f32_bits(b)
+                .map(|d| downcast::exact_e4m3(&d).is_some())
+                .unwrap_or(false)
         })
     }
 }
@@ -247,6 +282,142 @@ pub fn digest_f16(bits: &[u16]) -> [u8; 32] {
     let mut out = [0u8; 32];
     h.finish(&mut out);
     out
+}
+
+/// OCP MX block GEMM. Elements and UE8M0 scales are decoded exactly,
+/// the dot is exact, and the result is correctly rounded to FP16.
+/// Output layout matches [`Nvfp4Gemm`]: column-major, index `m + n*M`.
+/// Packing is the packing named in [`crate::mx`].
+#[derive(Clone, Copy, Debug)]
+pub struct MxGemm<'a> {
+    /// Element format.
+    pub fmt: MxFormat,
+    /// A-side packed elements, row-major M rows.
+    pub a_packed: &'a [u8],
+    /// A-side UE8M0 scales, row-major M x (K/32).
+    pub a_scale: &'a [u8],
+    /// B-side packed elements, row-major N rows.
+    pub b_packed: &'a [u8],
+    /// B-side UE8M0 scales, row-major N x (K/32).
+    pub b_scale: &'a [u8],
+    /// Rows of A / output columns stride M.
+    pub m: usize,
+    /// Rows of B (output columns).
+    pub n: usize,
+    /// Reduction depth, multiple of 32.
+    pub k: usize,
+}
+
+impl<'a> MxGemm<'a> {
+    /// Validate every buffer against (M, N, K) and the named packing.
+    pub fn check_sizes(&self) -> Result<(), GemmError> {
+        if self.k == 0 || self.k % mx::MX_BLOCK != 0 || self.m == 0 || self.n == 0 {
+            return Err(GemmError::BadMxK);
+        }
+        let need = |what: &'static str, got: usize, need: usize| -> Result<(), GemmError> {
+            if got < need {
+                Err(GemmError::BadSize { what, need, got })
+            } else {
+                Ok(())
+            }
+        };
+        let blocks = self.k / mx::MX_BLOCK;
+        need(
+            "a_packed",
+            self.a_packed.len(),
+            self.m * self.fmt.packed_row_bytes(self.k),
+        )?;
+        need(
+            "b_packed",
+            self.b_packed.len(),
+            self.n * self.fmt.packed_row_bytes(self.k),
+        )?;
+        need("a_scale", self.a_scale.len(), self.m * blocks)?;
+        need("b_scale", self.b_scale.len(), self.n * blocks)?;
+        Ok(())
+    }
+
+    /// Decode one row of `k` scaled MX elements into `out`.
+    pub fn decode_row(
+        fmt: MxFormat,
+        packed: &[u8],
+        scales: &[u8],
+        row: usize,
+        k: usize,
+        out: &mut [Dyadic],
+    ) -> Result<(), GemmError> {
+        if out.len() < k {
+            return Err(GemmError::BadSize {
+                what: "decode scratch",
+                need: k,
+                got: out.len(),
+            });
+        }
+        let blocks = k / mx::MX_BLOCK;
+        let row_bytes = fmt.packed_row_bytes(k);
+        let pbase = row * row_bytes;
+        let sbase = row * blocks;
+        let mut b = 0;
+        while b < blocks {
+            let scale = scales[sbase + b];
+            let p0 = pbase + b * fmt.packed_block_bytes();
+            let packed_block = &packed[p0..p0 + fmt.packed_block_bytes()];
+            mx::decode_block(fmt, scale, packed_block, &mut out[b * mx::MX_BLOCK..])?;
+            b += 1;
+        }
+        Ok(())
+    }
+
+    /// Recompute the whole `M x N` output as FP16 bit patterns.
+    pub fn recompute_f16(
+        &self,
+        a_dec: &mut [Dyadic],
+        scratch: &mut [Dyadic],
+        out: &mut [u16],
+    ) -> Result<GemmSummary, GemmError> {
+        self.check_sizes()?;
+        let need_out = self.m * self.n;
+        if out.len() < need_out {
+            return Err(GemmError::BadSize {
+                what: "out",
+                need: need_out,
+                got: out.len(),
+            });
+        }
+        if a_dec.len() < self.m * self.k {
+            return Err(GemmError::BadSize {
+                what: "a_dec",
+                need: self.m * self.k,
+                got: a_dec.len(),
+            });
+        }
+        for r in 0..self.m {
+            Self::decode_row(
+                self.fmt,
+                self.a_packed,
+                self.a_scale,
+                r,
+                self.k,
+                &mut a_dec[r * self.k..],
+            )?;
+        }
+        let mut inexact = 0usize;
+        for col in 0..self.n {
+            Self::decode_row(self.fmt, self.b_packed, self.b_scale, col, self.k, scratch)?;
+            for row in 0..self.m {
+                let dot = exact_dot(&a_dec[row * self.k..row * self.k + self.k], scratch)?;
+                let r16 = downcast::to_f16(&dot);
+                if r16.inexact {
+                    inexact += 1;
+                }
+                out[row + col * self.m] = r16.value;
+            }
+        }
+        Ok(GemmSummary {
+            outputs: need_out,
+            inexact,
+        })
+    }
 }
 
 /// Signed-ordered ULP distance between two FP16 bit patterns (matches

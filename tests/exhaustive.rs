@@ -65,7 +65,12 @@ fn all_256_e4m3_and_e5m2() {
         if let Ok(d) = format::from_e4m3(b) {
             f4 += 1;
             let enc = downcast::exact_e4m3(&d).unwrap();
-            assert!(enc == b || (b == 0x80 && enc == 0x00), "e4m3 {:02X}->{:02X}", b, enc);
+            assert!(
+                enc == b || (b == 0x80 && enc == 0x00),
+                "e4m3 {:02X}->{:02X}",
+                b,
+                enc
+            );
             let r = downcast::to_f16(&d);
             // all e4m3 values except 448-class > 65504? none: max 448 -> exact f16
             assert!(!r.inexact, "e4m3 byte {:02X} must be exact in f16", b);
@@ -75,7 +80,12 @@ fn all_256_e4m3_and_e5m2() {
         if let Ok(d) = format::from_e5m2(b) {
             f5 += 1;
             let enc = downcast::exact_e5m2(&d).unwrap();
-            assert!(enc == b || (b == 0x80 && enc == 0x00), "e5m2 {:02X}->{:02X}", b, enc);
+            assert!(
+                enc == b || (b == 0x80 && enc == 0x00),
+                "e5m2 {:02X}->{:02X}",
+                b,
+                enc
+            );
         } else {
             assert!(b & 0x7f >= 0x7c);
         }
@@ -88,7 +98,14 @@ fn all_256_e4m3_and_e5m2() {
 fn all_16_e2m1_codes() {
     // nvfp4-codec e2m1::GRID parity: values 0, .5, 1, 1.5, 2, 3, 4, 6 (+signs)
     let grid: [(i128, i32); 8] = [
-        (0, 0), (1, -1), (1, 0), (3, -1), (1, 1), (3, 0), (1, 2), (3, 1),
+        (0, 0),
+        (1, -1),
+        (1, 0),
+        (3, -1),
+        (1, 1),
+        (3, 0),
+        (1, 2),
+        (3, 1),
     ];
     for c in 0u8..16 {
         let d = format::from_e2m1(c);
@@ -191,7 +208,9 @@ fn order_and_arithmetic_properties() {
     // deterministic LCG (no rand dependency)
     let mut state: u64 = 0x2545F4914F6CDD1D;
     let mut nxt = || {
-        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         (state >> 33) as u32
     };
     let mut vs = Vec::new();
@@ -212,7 +231,10 @@ fn order_and_arithmetic_properties() {
             a.add(&b.add(&c).unwrap()).unwrap(),
             "associativity broken"
         );
-        assert_eq!(a.mul(&b).unwrap().mul(&c).unwrap(), a.mul(&b.mul(&c).unwrap()).unwrap());
+        assert_eq!(
+            a.mul(&b).unwrap().mul(&c).unwrap(),
+            a.mul(&b.mul(&c).unwrap()).unwrap()
+        );
         assert_eq!(a.mul(&b).unwrap(), b.mul(&a).unwrap());
         // distributivity: a*(b+c) == a*b + a*c (when it fits)
         if let (Ok(bp), Ok(_)) = (b.add(&c), a.mul(&b)) {

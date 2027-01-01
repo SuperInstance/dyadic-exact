@@ -41,7 +41,10 @@ pub fn dot_report(
     f16_inexact: bool,
 ) -> String {
     let mut s = String::new();
-    s.push_str(&std::format!("{{\"schema\":\"{}\",\"op\":\"dot\",\"format\":\"", SCHEMA));
+    s.push_str(&std::format!(
+        "{{\"schema\":\"{}\",\"op\":\"dot\",\"format\":\"",
+        SCHEMA
+    ));
     esc(format_name, &mut s);
     s.push_str("\",\"a_bits\":[");
     for (i, b) in a_bits.iter().enumerate() {
@@ -108,11 +111,17 @@ pub fn recompute_report(r: &RecomputeReport<'_>) -> String {
     esc(r.dir, &mut s);
     s.push_str(&std::format!(
         "\",\"M\":{},\"N\":{},\"K\":{},\"alpha_bits\":\"{:08x}\",\"b_scale_tail_skipped\":{},",
-        r.m, r.n, r.k, r.alpha_bits, r.b_scale_tail_skipped
+        r.m,
+        r.n,
+        r.k,
+        r.alpha_bits,
+        r.b_scale_tail_skipped
     ));
     s.push_str(&std::format!(
         "\"outputs\":{},\"inexact_downcasts\":{},\"scales_on_e4m3_grid\":{},",
-        r.outputs, r.inexact_downcasts, r.scales_on_e4m3_grid
+        r.outputs,
+        r.inexact_downcasts,
+        r.scales_on_e4m3_grid
     ));
     s.push_str(&std::format!("\"sha256_D_exact\":\"{}\"", r.sha256_d_exact));
     if let Some(g) = r.sha256_d_gpu {

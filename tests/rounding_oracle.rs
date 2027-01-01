@@ -21,7 +21,11 @@ fn f16_matches_python_struct_oracle() {
         let want = u16::from_str_radix(fout, 16).unwrap();
         let d = format::from_f64_bits(bits).unwrap();
         let r = downcast::to_f16(&d);
-        assert_eq!(r.value, want, "f64 {} -> f16 want {:04X} got {:04X}", fin, want, r.value);
+        assert_eq!(
+            r.value, want,
+            "f64 {} -> f16 want {:04X} got {:04X}",
+            fin, want, r.value
+        );
         // inexact flag must agree with an independent exactness test
         let rt = if want & 0x7c00 == 0x7c00 {
             false // inf target: exact only if the source were inf, never here
@@ -31,7 +35,12 @@ fn f16_matches_python_struct_oracle() {
                 Err(_) => true,
             }
         };
-        assert_eq!(r.inexact, rt || want & 0x7c00 == 0x7c00, "inexact flag {}", fin);
+        assert_eq!(
+            r.inexact,
+            rt || want & 0x7c00 == 0x7c00,
+            "inexact flag {}",
+            fin
+        );
         if r.inexact {
             inexact_hits += 1;
         }
@@ -77,13 +86,24 @@ fn f32_matches_rust_native_cast() {
 fn f32_ties_and_edges() {
     // exact midpoints between CONSECUTIVE f32s: tie-to-even must match Rust's
     // cast, and the midpoint is never itself representable -> always inexact
-    for a_bits in [0x3f800000u32, 0x00800000, 0x38000000, 0x00000002, 0x4b000000] {
+    for a_bits in [
+        0x3f800000u32,
+        0x00800000,
+        0x38000000,
+        0x00000002,
+        0x4b000000,
+    ] {
         let b_bits = a_bits + 1;
         let va = f32::from_bits(a_bits) as f64;
         let vb = f32::from_bits(b_bits) as f64;
         let mid = (va + vb) / 2.0;
         let d = format::from_f64(mid).unwrap();
-        assert_eq!(downcast::to_f32_bits(&d).value, (mid as f32).to_bits(), "mid {:?}", mid);
+        assert_eq!(
+            downcast::to_f32_bits(&d).value,
+            (mid as f32).to_bits(),
+            "mid {:?}",
+            mid
+        );
         assert!(downcast::to_f32_bits(&d).inexact);
     }
     // overflow -> inf, underflow -> signed zero
