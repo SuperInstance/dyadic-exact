@@ -13,7 +13,7 @@ path**.
 `dyadic-exact` 0.1.0 is live on crates.io
 ([verified-by-fetch], checksum
 `463a1fd36e99370a016b9d5feebddd6621cdd903992d62f2c1d807d6999014cc`).
-This tree is the 0.2.0 candidate. This lane does not publish it.
+This tree was the 0.2.0 candidate. This lane does not publish it. 0.2.0 was subsequently published on crates.io (max 0.2.0 at this prose correction).
 
 ```text
 cargo add dyadic-exact
